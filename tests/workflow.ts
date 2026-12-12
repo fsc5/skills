@@ -1,0 +1,85 @@
+import { test } from "node:test"
+import assert from "node:assert/strict"
+import { mkdtemp, mkdir, writeFile, rm } from "node:fs/promises"
+import { tmpdir } from "node:os"
+import { join } from "node:path"
+import plugin, { report, resolve } from "../plugin/index.ts"
+
+test("overrides are per tier; oneshots skip Skinny and validate flags", () => {
+  const global = { models: { bob: { advanced: "a/b" }, peter: { standard: "a/c" },
+    "skinny-norris": { standard: "a/d" }, justus: { advanced: "a/e" } } }
+  const project = { models: { peter: { standard: "a/f#high" }, justus: { advanced: "inherit" } } }
+  assert.deepEqual(resolve("--verbose fix --eco", global, project, true), {
+    profile: "balanced", verbose: true, models: { bob: "a/b", peter: "a/f#high" },
+  })
+  assert.equal(resolve("fix", global, project, false).models["skinny-norris"], "a/d")
+  assert.throws(() => resolve("--eco --max", {}, {}, false))
+  assert.throws(() => resolve("--invalid", {}, {}, false))
+})
+
+test("workflow deltas exclude old work and aggregate repeated agent sessions", () => {
+  const row = { agent: "peter", input: 20, output: 4, reasoning: 1, read: 8, write: 0, cost: 0.1 }
+  const before = { old: row, first: row }
+  const after = { ...before, first: { ...row, input: 23 }, second: row, root: { ...row, agent: "bob" } }
+  const text = report(after, before)
+  assert.match(text, /peter \| 23 \| 4 \| 1 \| 8 \| 0 \| 0.10000/)
+  assert.match(text, /Total \| 43 \| 8 \| 2 \| 16 \| 0 \| 0.20000/)
+  assert.throws(() => report(before, after), /reset/)
+})
+
+test("a new delegation honors the selected model, a correction keeps the child session", async () => {
+  let hook
+  await plugin.setup({
+    tool: { transform() {}, hook(_, fn) { hook = fn } }, command: { transform() {} },
+    storage: { get: async () => ({ models: { peter: "a/b" } }) },
+  })
+  const request = { agent: "bob", tool: "subagent", input: { agent: "peter" } }
+  await hook(request)
+  assert.equal(request.input.model, "a/b")
+  const followup = { ...request, input: { agent: "peter", sessionID: "existing" } }
+  await hook(followup)
+  assert.equal(followup.input.model, undefined)
+})
+
+test("workflow selects and restores Bob, freezes usage, then starts a fresh baseline", async t => {
+  const directory = await mkdtemp(join(tmpdir(), "schrottplatz-test-"))
+  t.after(() => rm(directory, { recursive: true, force: true }))
+  const oldConfig = process.env.XDG_CONFIG_HOME
+  process.env.XDG_CONFIG_HOME = directory
+  t.after(() => {
+    if (oldConfig) process.env.XDG_CONFIG_HOME = oldConfig
+    else delete process.env.XDG_CONFIG_HOME
+  })
+  await mkdir(join(directory, ".opencode"))
+  await writeFile(join(directory, ".opencode/schrottplatz.json"), JSON.stringify({
+    models: { bob: { maximum: "example/org/model#high" } },
+  }))
+  const root = { id: "session", agent: "bob", model: { providerID: "original", id: "default" }, cost: 0,
+    tokens: { input: 140, output: 5, reasoning: 1, cache: { read: 0, write: 0 } } }
+  const commands = {}, storage = new Map()
+  let usage, prompt
+  await plugin.setup({
+    location: { directory }, storage,
+    model: { list: () => ({ data: [{ providerID: "example", id: "org/model", variants: [{ id: "high" }] }] }) },
+    session: {
+      get: () => root, list: () => ({ data: [], cursor: {} }),
+      switchAgent() {}, switchModel: ({ model }) => { root.model = model },
+      prompt: p => { prompt = p },
+    },
+    tool: { transform: fn => fn({ add: tool => { usage = tool.execute } }), hook() {} },
+    command: { transform: fn => fn({ add: c => { commands[c.name] = c.execute } }) },
+  })
+  const context = { sessionID: root.id }
+  await commands.feature({ ...context, prompt: { text: "--max change it" } })
+  assert.equal(root.model.variant, "high")
+  assert.equal(root.model.id, "org/model")
+  assert.match(prompt.text, /feature · max · lean/)
+  root.tokens.input += 20
+  await usage({ finish: true }, context)
+  assert.equal(root.model.providerID, "original")
+  root.tokens.input += 4
+  assert.match((await usage({}, context)).content, /Total \| 20 /)
+  await commands.oneshot({ ...context, prompt: { text: "fix it" } })
+  root.tokens.input += 10
+  assert.match((await usage({}, context)).content, /Total \| 10 /)
+})
