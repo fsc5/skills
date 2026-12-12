@@ -62,21 +62,16 @@ Use one workflow at a time per conversation. Both commands default to lean hando
 
 ## Model choices
 
-`/set-models` uses the same interactive procedure as setup. Use `show`, `reset`, a role or a scope as an argument. Assign each agent four tiers using available `provider/model#variant` IDs. The variant is optional. Missing cells fall back to global choices, then native selection. `inherit` explicitly requests native selection.
+`/set-models` uses the same interactive procedure as setup. Use `show`, `reset`, a role or a scope as an argument. Assign each agent a model per profile using available `provider/model#variant` IDs. The variant is optional. Missing cells fall back to global choices in the same column, then native selection. `inherit` explicitly requests native selection.
 
-| Flag | Bob | Skinny Norris | Peter | Justus |
-|---|---|---|---|---|
-| `--eco` | standard | economy | economy | standard |
-| `--balanced` (default) | advanced | standard | standard | advanced |
-| `--quality` | advanced | advanced | advanced | maximum |
-| `--max` | maximum | maximum | maximum | maximum |
+Each flag selects one column directly for all participating agents: `--eco`, `--balanced` (default), `--quality`, or `--max`. Bob reports the selected assignments at startup. Older column names `economy`, `standard`, `advanced`, `maximum` are read as `eco`, `balanced`, `quality`, `max` respectively. New keys take precedence within a file. Run `/set-models show` to review your choices: Bob and Justus no longer automatically use a higher tier.
 
-The plugin reads `$XDG_CONFIG_HOME/opencode/schrottplatz.json` (default `~/.config/opencode/`) then `.opencode/schrottplatz.json` in the active directory. Launch from the project root. For example, to pick quality by default but let Peter inherit on advanced tasks:
+The plugin reads `$XDG_CONFIG_HOME/opencode/schrottplatz.json` (default `~/.config/opencode/`) then `.opencode/schrottplatz.json` in the active directory. Launch from the project root. For example, to pick quality by default but let Peter inherit on quality tasks:
 
 ```json
 {
   "defaultProfile": "quality",
-  "models": { "peter": { "advanced": "inherit" } }
+  "models": { "peter": { "quality": "inherit" } }
 }
 ```
 

@@ -5,10 +5,22 @@ import { tmpdir } from "node:os"
 import { join } from "node:path"
 import plugin, { report, resolve } from "../plugin/index.ts"
 
-test("overrides are per tier; oneshots skip Skinny and validate flags", () => {
-  const global = { models: { bob: { advanced: "a/b" }, peter: { standard: "a/c" },
-    "skinny-norris": { standard: "a/d" }, justus: { advanced: "a/e" } } }
-  const project = { models: { peter: { standard: "a/f#high" }, justus: { advanced: "inherit" } } }
+test("each flag selects exactly one column across all roles", () => {
+  const profiles = ["eco", "balanced", "quality", "max"]
+  const roles = ["bob", "skinny-norris", "peter", "justus"]
+  const models = Object.fromEntries(roles.map(role => [
+    role, Object.fromEntries(profiles.map(profile => [profile, `${role}/${profile}`])),
+  ]))
+  for (const profile of profiles) {
+    const result = resolve(`--${profile} task`, {}, { models }, false)
+    for (const role of roles) assert.equal(result.models[role], `${role}/${profile}`)
+  }
+})
+
+test("overrides are per profile; oneshots skip Skinny and validate flags", () => {
+  const global = { models: { bob: { balanced: "a/b" }, peter: { balanced: "a/c" },
+    "skinny-norris": { balanced: "a/d" }, justus: { balanced: "a/e" } } }
+  const project = { models: { peter: { balanced: "a/f#high" }, justus: { balanced: "inherit" } } }
   assert.deepEqual(resolve("--verbose fix --eco", global, project, true), {
     profile: "balanced", verbose: true, models: { bob: "a/b", peter: "a/f#high" },
   })
@@ -52,7 +64,7 @@ test("workflow selects and restores Bob, freezes usage, then starts a fresh base
   })
   await mkdir(join(directory, ".opencode"))
   await writeFile(join(directory, ".opencode/schrottplatz.json"), JSON.stringify({
-    models: { bob: { maximum: "example/org/model#high" } },
+    models: { bob: { economy: "example/org/model#high", maximum: "old/model", max: "example/org/model#high" } },
   }))
   const root = { id: "session", agent: "bob", model: { providerID: "original", id: "default" }, cost: 0,
     tokens: { input: 140, output: 5, reasoning: 1, cache: { read: 0, write: 0 } } }
@@ -79,7 +91,9 @@ test("workflow selects and restores Bob, freezes usage, then starts a fresh base
   assert.equal(root.model.providerID, "original")
   root.tokens.input += 4
   assert.match((await usage({}, context)).content, /Total \| 20 /)
-  await commands.oneshot({ ...context, prompt: { text: "fix it" } })
+  await commands.oneshot({ ...context, prompt: { text: "--eco fix it" } })
+  assert.match(prompt.text, /eco · bob: example\/org\/model#high · peter: inherit · justus: inherit/)
+  assert.equal(root.model.variant, "high")
   root.tokens.input += 10
   assert.match((await usage({}, context)).content, /Total \| 10 /)
 })
