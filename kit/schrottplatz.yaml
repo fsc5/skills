@@ -6,6 +6,14 @@ version: "0.1.0"
 provides: ["opencode@2.5.1"]
 capabilities:
   - type: com.docker.sandbox/sbx@1
+  - type: com.docker.sandbox/ssh-agent@1
+    optional: true
+    description: Authenticate Git operations on GitHub and sign Git commits
+    config:
+      phase: runtime
+      unrestricted: false
+      authenticate: ["git@github.com"]
+      sign: [git]
   - type: com.docker.sandbox/network-policy@1
     config:
       runtime:
@@ -14,6 +22,7 @@ capabilities:
           - api.anthropic.com:443
           - api.github.com:443
           - github.com:443
+          - github.com:22
           - models.dev:443
           - registry.npmjs.org:443
   - type: com.docker.sandbox/credential@1

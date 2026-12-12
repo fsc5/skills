@@ -26,6 +26,8 @@ To check Docker access, run `docker ps` inside the new sandbox without `sudo`. T
 
 The kit declares OpenAI, Anthropic and GitHub API credentials as optional. Check `gh auth status` and Git push access separately: GitHub API access alone doesn't authenticate an SSH remote. Add project-specific toolchains and network destinations as needed in `kit/` before staging. See [Docker kit authoring](https://docs.docker.com/ai/sandboxes/customize/author/build-an-agent/).
 
+For SSH remotes, use local `sbx` 0.48.0+ with [SSH agent forwarding](https://docs.docker.com/ai/sandboxes/configuration/credentials/#ssh-agent) enabled. Run `ssh-add -l` in the same host shell you use to launch `sbx` without sudo. Confirm your key is loaded, then check `ssh-add -l` inside the new sandbox and run `git ls-remote origin HEAD`. The kit requests optional runtime access for `git@github.com` on port 22 and Git signing. Private keys stay on the host.
+
 ## Native installation
 
 With OpenCode V2 installed, choose **one**:
