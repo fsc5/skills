@@ -1,0 +1,102 @@
+# Schrottplatz
+
+An OpenCode V2 workflow for taking a change from discussion to a reviewed GitHub pull request. Talk to Bob. He delegates to Skinny Norris for plan review, Peter for implementation and Justus for independent verification.
+
+## One sandbox per project
+
+Use Docker Sandboxes with v3 kit support, Docker Buildx and a running engine. From this checkout:
+
+```sh
+./install.sh --kit
+```
+
+This stages a self-contained build context in `dist/schrottplatz/`. It includes a custom workload with OpenCode **2.5.1**, Node 22, Git, GitHub CLI and Schrottplatz in `/etc/opencode`. The image build needs network access. No npm install is needed in each project.
+
+From the project you want to work on:
+
+```sh
+sbx secret set openai       # or: sbx secret set anthropic
+sbx secret set github       # for GitHub access
+sbx run --name my-project /absolute/path/to/schrottplatz/dist/schrottplatz
+```
+
+Inside OpenCode, run `/setup-repo` once. Later reconnect with `sbx run --name my-project`. Host user settings aren't copied into a sandbox. Keep shared overrides in the project. Rebuild the kit and create a new sandbox to pick up updated system files.
+
+The kit declares OpenAI, Anthropic and GitHub API credentials as optional. Check `gh auth status` and Git push access separately: GitHub API access alone doesn't authenticate an SSH remote. Add project-specific toolchains and network destinations as needed in `kit/` before staging. See [Docker kit authoring](https://docs.docker.com/ai/sandboxes/customize/author/build-an-agent/).
+
+## Native installation
+
+With OpenCode V2 installed, choose **one**:
+
+```sh
+./install.sh --global                     # XDG user config
+./install.sh --local /path/to/project     # project .opencode/
+```
+
+The installer copies the Markdown definitions and local TypeScript plugin. OpenCode supplies its SDK. Identical files are skipped; conflicting files stop installation before any copies. Review and move conflicting definitions before upgrading. Keep `.opencode/schrottplatz.json`, `.opencode/workflow.md` and `.opencode/skills/verify/` — they are project data. Use `/reload` if needed.
+
+## Running a case
+
+```text
+/setup-repo
+/feature --quality Add application-specific volume profiles
+/oneshot --eco Fix the volume slider resetting on tab change
+/verify Review the staged settings changes
+/usage
+/usage session
+/set-models peter
+/maintain-verification
+```
+
+| Stage | `/feature` | `/oneshot` |
+|---|---|---|
+| Bob | Discuss, research, write `docs/features/YYYY-MM-DD-slug.md` | Plan privately |
+| Skinny Norris | Challenge plan, then wait for your approval | Skipped |
+| Peter | Implement on a new branch | Same |
+| Justus | Independently review and verify; up to three correction rounds via Bob | Same, no manual verification gate |
+| Bob | Present results; on separate approval commit, push and open a PR with `gh` | Same |
+
+Use one workflow at a time per conversation. Both commands default to lean handoffs and output. Add `--verbose` before the task for extra evidence. Use `--` to end options. Tool permissions can still prompt. Workflow steps and publication approval are agent instructions, not a transaction enforced by the plugin. Git publication needs an existing base branch.
+
+`/setup-repo` interviews you about reporting preferences and writes `.opencode/workflow.md`. It creates a project skill under `.opencode/skills/verify/` with launch instructions, feature-specific observations, regression checks and manual gaps. `/verify` asks Justus for a standalone review. `/maintain-verification` checks for drift without changing product code. Bob suggests it after substantial changes.
+
+## Model choices
+
+`/set-models` uses the same interactive procedure as setup. Use `show`, `reset`, a role or a scope as an argument. Assign each agent four tiers using available `provider/model#variant` IDs. The variant is optional. Missing cells fall back to global choices, then native selection. `inherit` explicitly requests native selection.
+
+| Flag | Bob | Skinny Norris | Peter | Justus |
+|---|---|---|---|---|
+| `--eco` | standard | economy | economy | standard |
+| `--balanced` (default) | advanced | standard | standard | advanced |
+| `--quality` | advanced | advanced | advanced | maximum |
+| `--max` | maximum | maximum | maximum | maximum |
+
+The plugin reads `$XDG_CONFIG_HOME/opencode/schrottplatz.json` (default `~/.config/opencode/`) then `.opencode/schrottplatz.json` in the active directory. Launch from the project root. For example, to pick quality by default but let Peter inherit on advanced tasks:
+
+```json
+{
+  "defaultProfile": "quality",
+  "models": { "peter": { "advanced": "inherit" } }
+}
+```
+
+Profile flags override the default for one workflow. No models are pinned until configured. The plugin checks selected IDs, switches Bob's model and sets new subagent calls' models. Follow-ups keep their existing sessions. Bob's finish tool restores a previously selected model if it hasn't been manually changed. If interrupted, the next workflow also attempts cleanup.
+
+## Usage accounting
+
+`/usage` opens a session form with the latest workflow's token breakdown without requesting inference. `/usage session` includes earlier work. Usage comes from OpenCode's cumulative counters for the current session and its direct, non-fork child sessions. Multiple sessions of the same role are grouped. A session is attributed to its current agent, so use a dedicated Bob conversation for accurate session-wide attribution.
+
+The workflow baseline is captured at launch. Bob's finish tool freezes the report at that point in the conversation, excluding subsequent replies. While open, other activity in those sessions also counts. Cache reads, writes and reasoning are separate; don't sum columns as billed tokens. A dash means no positive cost was reported. USD is OpenCode's estimate, not a subscription invoice.
+
+## Development
+
+Use Node 22.21+ and OpenCode 2.5.1:
+
+```sh
+npm ci
+npm run check
+npm test
+node tests/smoke.mjs
+```
+
+The smoke test installs into a temporary project, starts a loopback OpenCode server, checks all agents and commands and exercises `/usage session` without a provider request. Unit tests simulate routing, restoration and usage across workflows. A live acceptance pass should run both workflows in a test repository, inspect child model assignments and compare usage against OpenCode before approving a test PR.

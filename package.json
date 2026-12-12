@@ -1,0 +1,15 @@
+{
+  "name": "opencode-schrottplatz",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "check": "tsc --noEmit --target esnext --module nodenext --skipLibCheck --strict --allowImportingTsExtensions plugin/*.ts",
+    "test": "node --experimental-strip-types --test tests/*.ts"
+  },
+  "devDependencies": {
+    "@opencode/plugin": "2.5.1",
+    "@types/node": "^22",
+    "typescript": "^5.9.3"
+  }
+}
