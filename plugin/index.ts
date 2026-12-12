@@ -4,13 +4,11 @@ import { homedir } from "node:os"
 import { join } from "node:path"
 
 const roles = ["bob", "skinny-norris", "peter", "justus"] as const
-const profiles = {
-  eco: ["standard", "economy", "economy", "standard"],
-  balanced: ["advanced", "standard", "standard", "advanced"],
-  quality: ["advanced", "advanced", "advanced", "maximum"],
-  max: ["maximum", "maximum", "maximum", "maximum"],
-} as const
-type Profile = keyof typeof profiles
+const profiles = ["eco", "balanced", "quality", "max"] as const
+type Profile = typeof profiles[number]
+const legacyColumns = new Map<string, Profile>([
+  ["economy", "eco"], ["standard", "balanced"], ["advanced", "quality"], ["maximum", "max"],
+])
 type Role = typeof roles[number]
 type Config = { defaultProfile?: Profile; models?: Partial<Record<Role, Record<string, string>>> }
 
@@ -22,15 +20,18 @@ async function config(dir: string): Promise<Config> {
   })
   const value = JSON.parse(raw)
   if (!value || typeof value !== "object" || Array.isArray(value)) throw Error(`Invalid ${path}`)
-  const tiers = new Set<string>(Object.values(profiles).flat())
   const table = value.models ?? {}
   if (typeof table !== "object" || Array.isArray(table)) throw Error(`Invalid models in ${path}`)
   for (const [role, row] of Object.entries(table)) {
     if (!roles.includes(role as Role) || !row || typeof row !== "object" || Array.isArray(row)) {
       throw Error(`Invalid model row ${role} in ${path}`)
     }
-    for (const [tier, ref] of Object.entries(row)) {
-      if (!tiers.has(tier) || typeof ref !== "string" || !ref) throw Error(`Invalid ${role}.${tier} in ${path}`)
+    for (const [column, ref] of Object.entries(row)) {
+      const profile = legacyColumns.get(column) ?? column
+      if (!profiles.includes(profile as Profile) || typeof ref !== "string" || !ref) {
+        throw Error(`Invalid ${role}.${column} in ${path}`)
+      }
+      table[role][profile] ??= ref
     }
   }
   return value
@@ -43,16 +44,15 @@ export function resolve(text: string, global: Config, local: Config, oneshot: bo
     if (!word.startsWith("--") || word === "--") break
     const key = word.slice(2)
     if (key === "verbose") verbose = true
-    else if (!selected && Object.hasOwn(profiles, key)) selected = key as Profile
+    else if (!selected && profiles.includes(key as Profile)) selected = key as Profile
     else throw Error(`Unknown or conflicting flag: ${word}`)
   }
   const profile = selected ?? local.defaultProfile ?? global.defaultProfile ?? "balanced"
-  if (!Object.hasOwn(profiles, profile)) throw Error(`Unknown profile: ${profile}`)
+  if (!profiles.includes(profile)) throw Error(`Unknown profile: ${profile}`)
   const models: Record<string, string> = {}
-  roles.forEach((role, i) => {
+  roles.forEach(role => {
     if (oneshot && role === "skinny-norris") return
-    const tier = profiles[profile][i]
-    const ref = local.models?.[role]?.[tier] ?? global.models?.[role]?.[tier] ?? "inherit"
+    const ref = local.models?.[role]?.[profile] ?? global.models?.[role]?.[profile] ?? "inherit"
     if (ref !== "inherit") models[role] = ref
   })
   return { profile, verbose, models }
@@ -191,8 +191,10 @@ export default Plugin.define({
             }
             await ctx.storage.set(sessionID, { before, models, ...(models.bob && previous ? { restore: previous } : {}) })
             const mode = `Schrottplatz /${name} · ${profile} · ${verbose ? "verbose" : "lean"}`
+            const assignments = roles.filter(role => name === "feature" || role !== "skinny-norris")
+              .map(role => `${role}: ${models[role] ?? "inherit"}`).join(" · ")
             try {
-              await ctx.session.prompt({ ...prompt, sessionID, delivery, text: `${prompt.text}\n\n${mode}. Follow Bob's workflow; leading flags are options.` })
+              await ctx.session.prompt({ ...prompt, sessionID, delivery, text: `${prompt.text}\n\n${mode}. Follow Bob's workflow; leading flags are options. Start with this one-line configuration summary:\n${profile} · ${assignments}` })
             } catch (error) {
               await finish(sessionID)
               throw error

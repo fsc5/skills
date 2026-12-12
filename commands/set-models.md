@@ -1,5 +1,5 @@
 ---
-description: Change Schrottplatz model tiers or show effective assignments
+description: Change Schrottplatz model profiles or show effective assignments
 agent: build
 ---
 Load `configure-models` and follow it for this request: $ARGUMENTS
