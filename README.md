@@ -10,7 +10,7 @@ Use Docker Sandboxes with v3 kit support, Docker Buildx and a running engine. Fr
 ./install.sh --kit
 ```
 
-This stages a self-contained build context in `dist/schrottplatz/`. It includes a custom workload with OpenCode **2.5.1**, Node 22, Git, GitHub CLI and Schrottplatz in `/etc/opencode`. The image build needs network access. No npm install is needed in each project.
+This stages a self-contained build context in `dist/schrottplatz/`. It uses Docker's `sbx/shell-docker-image:latest` with Git, GitHub CLI and a private Docker Engine. OpenCode **2.5.1** installs and runs as the non-root `agent` user in the `docker` group. Schrottplatz lives in `/etc/opencode`. The image build needs network access. No npm install is needed in each project.
 
 From the project you want to work on:
 
@@ -21,6 +21,8 @@ sbx run --name my-project /absolute/path/to/schrottplatz/dist/schrottplatz
 ```
 
 Inside OpenCode, run `/setup-repo` once. Later reconnect with `sbx run --name my-project`. Host user settings aren't copied into a sandbox. Keep shared overrides in the project. Rebuild the kit and create a new sandbox to pick up updated system files.
+
+To check Docker access, run `docker ps` inside the new sandbox without `sudo`. This checks the sandbox's own daemon. Building a local kit with Buildx still requires access to Docker on the host.
 
 The kit declares OpenAI, Anthropic and GitHub API credentials as optional. Check `gh auth status` and Git push access separately: GitHub API access alone doesn't authenticate an SSH remote. Add project-specific toolchains and network destinations as needed in `kit/` before staging. See [Docker kit authoring](https://docs.docker.com/ai/sandboxes/customize/author/build-an-agent/).
 
