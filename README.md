@@ -57,8 +57,11 @@ The installer copies the Markdown definitions and local TypeScript plugin. OpenC
 | Bob | Discuss, research, write `docs/features/YYYY-MM-DD-slug.md` | Plan privately |
 | Skinny Norris | Challenge plan, then wait for your approval | Skipped |
 | Peter | Implement on a new branch | Same |
-| Justus | Independently review and verify; up to three correction rounds via Bob | Same, no manual verification gate |
+| Draft preview | Try Peter's work and request tweaks until you approve it for review | Same |
+| Justus | Independently review and verify; up to three correction rounds via Bob | Same |
 | Bob | Present results; on separate approval commit, push and open a PR with `gh` | Same |
+
+During either preview, reply to Bob in the same conversation. Bob sends your feedback to the same Peter session and shows what changed. Say “Ready for Justus” when you're happy. Draft tweaks don't use up review rounds, and approval starts review only.
 
 Use one workflow at a time per conversation. Both commands default to lean handoffs and output. Add `--verbose` before the task for extra evidence. Use `--` to end options. Tool permissions can still prompt. Workflow steps and publication approval are agent instructions, not a transaction enforced by the plugin. Git publication needs an existing base branch.
 
