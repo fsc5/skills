@@ -37,7 +37,7 @@ async function config(dir: string): Promise<Config> {
   return value
 }
 
-export function resolve(text: string, global: Config, local: Config, oneshot: boolean) {
+export function resolve(text: string, global: Config, local: Config, skipSkinny: boolean) {
   let selected: Profile | undefined
   let verbose = false
   for (const word of text.trim().split(/\s+/)) {
@@ -51,7 +51,7 @@ export function resolve(text: string, global: Config, local: Config, oneshot: bo
   if (!profiles.includes(profile)) throw Error(`Unknown profile: ${profile}`)
   const models: Record<string, string> = {}
   roles.forEach(role => {
-    if (oneshot && role === "skinny-norris") return
+    if (skipSkinny && role === "skinny-norris") return
     const ref = local.models?.[role]?.[profile] ?? global.models?.[role]?.[profile] ?? "inherit"
     if (ref !== "inherit") models[role] = ref
   })
@@ -161,15 +161,19 @@ export default Plugin.define({
           })
         },
       })
-      for (const name of ["feature", "oneshot"]) {
+      for (const [name, description] of Object.entries({
+        feature: "Plan and review before implementation",
+        oneshot: "Implement without plan approval",
+        quickfire: "Send small fixes straight to Peter, then review the batch for one PR",
+      })) {
         editor.add({
-          name, description: name === "feature" ? "Plan and review before implementation" : "Implement without plan approval",
+          name, description,
           async execute({ sessionID, prompt, delivery }) {
             const global = process.env.XDG_CONFIG_HOME || join(homedir(), ".config")
             const settings = await Promise.all([
               config(join(global, "opencode")), config(join(ctx.location.directory, ".opencode")),
             ])
-            const { profile, verbose, models } = resolve(prompt.text, ...settings, name === "oneshot")
+            const { profile, verbose, models } = resolve(prompt.text, ...settings, name !== "feature")
             const catalog = (await ctx.model.list()).data
             for (const ref of Object.values(models)) {
               const valid = catalog.some(m => {

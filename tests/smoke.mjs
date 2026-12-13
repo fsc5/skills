@@ -30,7 +30,7 @@ try {
     assert.ok(r.ok, `${path}: ${text.slice(0, 400)}`)
     return text && JSON.parse(text).data
   }
-  const expected = ["feature", "oneshot", "usage", "setup-repo", "set-models", "verify", "maintain-verification"]
+  const expected = ["feature", "oneshot", "quickfire", "usage", "setup-repo", "set-models", "verify", "maintain-verification"]
   let missing = expected
   for (let i = 0; i < 50 && missing.length; i++) {
     const commands = await api("command")

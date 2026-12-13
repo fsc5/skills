@@ -64,7 +64,8 @@ test("workflow selects and restores Bob, freezes usage, then starts a fresh base
   })
   await mkdir(join(directory, ".opencode"))
   await writeFile(join(directory, ".opencode/schrottplatz.json"), JSON.stringify({
-    models: { bob: { economy: "example/org/model#high", maximum: "old/model", max: "example/org/model#high" } },
+    models: { bob: { economy: "example/org/model#high", maximum: "old/model", max: "example/org/model#high" },
+      "skinny-norris": { eco: "unavailable/model" } },
   }))
   const root = { id: "session", agent: "bob", model: { providerID: "original", id: "default" }, cost: 0,
     tokens: { input: 140, output: 5, reasoning: 1, cache: { read: 0, write: 0 } } }
@@ -96,4 +97,8 @@ test("workflow selects and restores Bob, freezes usage, then starts a fresh base
   assert.equal(root.model.variant, "high")
   root.tokens.input += 10
   assert.match((await usage({}, context)).content, /Total \| 10 /)
+  await commands.quickfire({ ...context, prompt: { text: "--eco fix spacing" } })
+  assert.match(prompt.text, /^--eco fix spacing\n\nSchrottplatz \/quickfire · eco · lean/)
+  assert.match(prompt.text, /peter: inherit · justus: inherit/)
+  assert.doesNotMatch(prompt.text, /skinny-norris/)
 })

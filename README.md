@@ -45,6 +45,7 @@ The installer copies the Markdown definitions and local TypeScript plugin. OpenC
 /setup-repo
 /feature --quality Add application-specific volume profiles
 /oneshot --eco Fix the volume slider resetting on tab change
+/quickfire --eco Align the volume labels
 /verify Review the staged settings changes
 /usage
 /usage session
@@ -61,9 +62,11 @@ The installer copies the Markdown definitions and local TypeScript plugin. OpenC
 | Justus | Independently review and verify; up to three correction rounds via Bob | Same |
 | Bob | Present results; on separate approval commit, push and open a PR with `gh` | Same |
 
-During either preview, reply to Bob in the same conversation. Bob sends your feedback to the same Peter session and shows what changed. Say “Ready for Justus” when you're happy. Draft tweaks don't use up review rounds, and approval starts review only.
+**`/quickfire`** skips planning entirely. Start it once, then add small fixes in ordinary replies. Bob sends each request straight to the same Peter session on one branch and shows the result. Say “Verify and open a PR” to run the Justus/Peter review loop on the whole batch and publish one PR after it passes.
 
-Use one workflow at a time per conversation. Both commands default to lean handoffs and output. Add `--verbose` before the task for extra evidence. Use `--` to end options. Tool permissions can still prompt. Workflow steps and publication approval are agent instructions, not a transaction enforced by the plugin. Git publication needs an existing base branch.
+In all three workflows, reply to Bob in the same conversation for tweaks. Say “Ready for Justus” to start review only. Draft tweaks don't use up review rounds.
+
+Use one workflow at a time per conversation. All three commands default to lean handoffs and output. Add `--verbose` before the task for extra evidence. Use `--` to end options. Tool permissions can still prompt. Workflow steps and publication approval are agent instructions, not a transaction enforced by the plugin. Git publication needs an existing base branch.
 
 `/setup-repo` interviews you about reporting preferences and writes `.opencode/workflow.md`. It creates a project skill under `.opencode/skills/verify/` with launch instructions, feature-specific observations, regression checks and manual gaps. `/verify` asks Justus for a standalone review. `/maintain-verification` checks for drift without changing product code. Bob suggests it after substantial changes.
 
@@ -101,4 +104,4 @@ npm test
 node tests/smoke.mjs
 ```
 
-The smoke test installs into a temporary project, starts a loopback OpenCode server, checks all agents and commands and exercises `/usage session` without a provider request. Unit tests simulate routing, restoration and usage across workflows. A live acceptance pass should run both workflows in a test repository, inspect child model assignments and compare usage against OpenCode before approving a test PR.
+The smoke test installs into a temporary project, starts a loopback OpenCode server, checks all agents and commands and exercises `/usage session` without a provider request. Unit tests simulate routing, restoration and usage across workflows. A live acceptance pass should run all three workflows in a test repository, inspect child model assignments and compare usage against OpenCode before approving a test PR.
