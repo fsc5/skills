@@ -68,7 +68,7 @@ In all three workflows, reply to Bob in the same conversation for tweaks. Say â€
 
 Use one workflow at a time per conversation. All three commands default to lean handoffs and output. Add `--verbose` before the task for extra evidence. Use `--` to end options. Tool permissions can still prompt. Workflow steps and publication approval are agent instructions, not a transaction enforced by the plugin. Git publication needs an existing base branch.
 
-`/setup-repo` interviews you about reporting preferences and writes `.opencode/workflow.md`. It creates a project skill under `.opencode/skills/verify/` with launch instructions, feature-specific observations, regression checks and manual gaps. `/verify` asks Justus for a standalone review. `/maintain-verification` checks for drift without changing product code. Bob suggests it after substantial changes.
+`/setup-repo` interviews you about reporting preferences and writes `.opencode/workflow.md`. It creates a project skill under `.opencode/skills/verify/` with launch instructions, feature-specific observations, regression checks and manual gaps. `/verify` asks Justus for a standalone review. `/maintain-verification` asks Bob to update stale checks and missing coverage in that folder, rerun changed procedures and leave the edits uncommitted. Bob suggests it after substantial changes.
 
 ## Model choices
 
