@@ -1,7 +1,35 @@
 import { Plugin } from "@opencode/plugin"
-import { readFile } from "node:fs/promises"
+import { execFile } from "node:child_process"
+import { randomBytes } from "node:crypto"
+import { lstat, mkdir, readFile, writeFile } from "node:fs/promises"
 import { homedir } from "node:os"
 import { join } from "node:path"
+import { promisify } from "node:util"
+
+const exec = promisify(execFile)
+
+async function createWorktree(cwd: string, workflow: string) {
+  const git = async (...args: string[]) => (await exec("git", args, { cwd })).stdout.trimEnd()
+  const list = await git("worktree", "list", "--porcelain", "-z")
+  const [main, head] = list.split("\0", 2)
+  if (!main.startsWith("worktree ") || !head?.startsWith("HEAD ")) throw Error("Expected a Git checkout with a base commit")
+  const root = main.slice("worktree ".length)
+  const remote = await git("for-each-ref", "--format=%(symref)", "refs/remotes/origin/HEAD")
+  const base = remote || head.slice("HEAD ".length)
+  const commit = await git("rev-parse", "--verify", `${base}^{commit}`)
+  // Keep the worktrees on the sandbox's shared project mount.
+  const parent = join(root, ".schrottplatz-worktrees")
+  await mkdir(parent, { recursive: true })
+  if (!(await lstat(parent)).isDirectory()) throw Error(`Not a worktree directory: ${parent}`)
+  await writeFile(join(parent, ".gitignore"), "*\n", { flag: "wx" }).catch(error => {
+    if (error.code !== "EEXIST") throw error
+  })
+  const id = randomBytes(6).toString("hex")
+  const branch = `${workflow}/${id}`
+  const directory = join(parent, `${workflow}-${id}`)
+  await git("worktree", "add", "-b", branch, directory, commit)
+  return { directory, branch, base: remote || "main checkout HEAD", commit, root }
+}
 
 const roles = ["bob", "skinny-norris", "peter", "justus"] as const
 const profiles = ["eco", "balanced", "quality", "max"] as const
@@ -104,6 +132,8 @@ export function report(now: Snapshot, before: Snapshot = {}) {
 type Run = {
   before: Snapshot
   models: Record<string, string>
+  draft?: boolean
+  handoff?: Snapshot[string]
   final?: string
   restore?: { id: string; providerID: string; variant?: string }
 }
@@ -112,13 +142,33 @@ export default Plugin.define({
   id: "schrottplatz",
   async setup(ctx) {
     const run = async (id: string) => await ctx.storage.get(id) as Run | undefined
+    async function select(sessionID: string, agent: "bob" | "peter", state: Run) {
+      await ctx.session.switchAgent({ sessionID, agent })
+      const ref = state.models[agent]
+      if (ref) {
+        const [base, variant] = ref.split("#")
+        const slash = base.indexOf("/")
+        await ctx.session.switchModel({ sessionID, model: {
+          providerID: base.slice(0, slash), id: base.slice(slash + 1), variant,
+        } })
+      } else if (state.handoff && state.restore) {
+        await ctx.session.switchModel({ sessionID, model: state.restore })
+      }
+    }
+    async function workflowUsage(id: string, state: Run) {
+      const now = await snapshot(ctx, id)
+      if (!state.handoff) return report(now, state.before)
+      // The primary session's cumulative counters span both agents.
+      now.draft = state.handoff
+      return report(now, { ...state.before, draft: state.before[id], [id]: state.handoff })
+    }
     async function finish(sessionID: string) {
       const state = await run(sessionID)
       if (!state || state.final) return
-      const final = report(await snapshot(ctx, sessionID), state.before)
+      const final = await workflowUsage(sessionID, state)
       if (state.restore) {
         const { model } = await ctx.session.get({ sessionID })
-        if (model && `${model.providerID}/${model.id}${model.variant ? "#" + model.variant : ""}` === state.models.bob) {
+        if (model && `${model.providerID}/${model.id}${model.variant ? "#" + model.variant : ""}` === state.models[state.draft ? "peter" : "bob"]) {
           await ctx.session.switchModel({ sessionID, model: state.restore })
         }
       }
@@ -128,9 +178,23 @@ export default Plugin.define({
       const state = await run(id)
       if (!all && !state) return "No workflow recorded. Use /usage session."
       if (!all && state?.final) return state.final
-      return report(await snapshot(ctx, id), all ? undefined : state?.before)
+      return !all && state ? workflowUsage(id, state) : report(await snapshot(ctx, id))
     }
     await ctx.tool.transform(editor => {
+      editor.add({
+        name: "quickfire_review",
+        description: "Peter only: hand the Quickfire batch to Bob after explicit user approval for review.",
+        input: { type: "object", properties: {}, additionalProperties: false },
+        async execute(_, { sessionID }) {
+          const state = await run(sessionID)
+          if (!state?.draft) throw Error("No active Quickfire draft")
+          state.handoff = (await snapshot(ctx, sessionID))[sessionID]
+          state.draft = false
+          await select(sessionID, "bob", state)
+          await ctx.storage.set(sessionID, state)
+          return { content: "Bob: continue Quickfire at review step 3. Check the user's actual review and publication instructions." }
+        },
+      })
       editor.add({
         name: "schrottplatz_usage",
         description: "Read workflow usage. Set finish=true only after publication or when ending the workflow to release model overrides.",
@@ -182,23 +246,26 @@ export default Plugin.define({
               })
               if (!valid) throw Error(`Unavailable model ${ref}. Run /set-models.`)
             }
+            const tree = await createWorktree(ctx.location.directory, name)
             await finish(sessionID)
-            const before = await snapshot(ctx, sessionID)
-            const previous = (await ctx.session.get({ sessionID })).model
-            await ctx.session.switchAgent({ sessionID, agent: "bob" })
-            if (models.bob) {
-              const [base, variant] = models.bob.split("#")
-              const slash = base.indexOf("/")
-              await ctx.session.switchModel({ sessionID, model: {
-                providerID: base.slice(0, slash), id: base.slice(slash + 1), variant,
-              } })
+            await ctx.session.move({ sessionID, directory: tree.directory })
+            const current = await ctx.session.get({ sessionID })
+            if (current.location.directory !== tree.directory) {
+              throw Error(`Session did not move to ${tree.directory}. No task started; check git worktree list.`)
             }
-            await ctx.storage.set(sessionID, { before, models, ...(models.bob && previous ? { restore: previous } : {}) })
+            const before = await snapshot(ctx, sessionID)
+            const previous = current.model
+            const draft = name === "quickfire"
+            const state = { before, models, draft, ...((models.bob || draft && models.peter) && previous ? { restore: previous } : {}) }
+            await select(sessionID, draft ? "peter" : "bob", state)
+            await ctx.storage.set(sessionID, state)
             const mode = `Schrottplatz /${name} · ${profile} · ${verbose ? "verbose" : "lean"}`
             const assignments = roles.filter(role => name === "feature" || role !== "skinny-norris")
               .map(role => `${role}: ${models[role] ?? "inherit"}`).join(" · ")
             try {
-              await ctx.session.prompt({ ...prompt, sessionID, delivery, text: `${prompt.text}\n\n${mode}. Follow Bob's workflow; leading flags are options. Start with this one-line configuration summary:\n${profile} · ${assignments}` })
+              const instructions = draft ? "Peter: implement directly and show the refreshed result." : "Follow Bob's workflow."
+              const workspace = `Work only in ${tree.directory} on ${tree.branch}, already created from ${tree.base} at ${tree.commit}. Keep this worktree for all follow-ups and delegates. If project instructions are missing, read them from ${tree.root}/.opencode. Never switch branches or replace another worktree's preview.`
+              await ctx.session.prompt({ ...prompt, sessionID, delivery, text: `${prompt.text}\n\n${mode}. ${instructions} Leading flags are options. ${workspace} Start with this one-line configuration summary:\n${profile} · ${assignments} · ${tree.branch}` })
             } catch (error) {
               await finish(sessionID)
               throw error

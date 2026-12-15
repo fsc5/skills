@@ -57,24 +57,32 @@ The installer copies the Markdown definitions and local TypeScript plugin. OpenC
 |---|---|---|
 | Bob | Discuss, research, write `docs/features/YYYY-MM-DD-slug.md` | Plan privately |
 | Skinny Norris | Challenge plan, then wait for your approval | Skipped |
-| Peter | Implement on a new branch | Same |
+| Peter | Implement in the workflow's worktree | Same |
 | Draft preview | Try Peter's work and request tweaks until you approve it for review | Same |
 | Justus | Independently review and verify; up to three correction rounds via Bob | Same |
 | Bob | Present results; on separate approval commit, push and open a PR with `gh` | Same |
 
-**`/quickfire`** skips planning entirely. Start it once, then add small fixes in ordinary replies. Bob sends each request straight to the same Peter session on one branch and shows the result. Say “Verify and open a PR” to run the Justus/Peter review loop on the whole batch and publish one PR after it passes.
+**`/quickfire`** starts directly with Peter. Start it once, then add small fixes in ordinary replies. Peter uses one branch and shows the result after each change. For web apps he refreshes the running preview, checks the served page and shares its URL or explains what blocked the update. Put preview commands and the public URL in `.opencode/workflow.md` or the project `verify` skill.
 
-In all three workflows, reply to Bob in the same conversation for tweaks. Say “Ready for Justus” to start review only. Draft tweaks don't use up review rounds.
+Say “Ready for Justus” to start review only. In Quickfire, this hands the same conversation to Bob for the Justus/Peter review loop. You can also say “Verify and open a PR” in Quickfire to publish one PR after the whole batch passes. Draft tweaks don't use up review rounds.
 
-Use one workflow at a time per conversation. All three commands default to lean handoffs and output. Add `--verbose` before the task for extra evidence. Use `--` to end options. Tool permissions can still prompt. Workflow steps and publication approval are agent instructions, not a transaction enforced by the plugin. Git publication needs an existing base branch.
+All three commands default to lean handoffs and output. Add `--verbose` before the task for extra evidence. Use `--` to end options. Tool permissions can still prompt. Workflow steps and publication approval are agent instructions, not a transaction enforced by the plugin.
 
 `/setup-repo` interviews you about reporting preferences and writes `.opencode/workflow.md`. It creates a project skill under `.opencode/skills/verify/` with launch instructions, feature-specific observations, regression checks and manual gaps. `/verify` asks Justus for a standalone review. `/maintain-verification` asks Bob to update stale checks and missing coverage in that folder, rerun changed procedures and leave the edits uncommitted. Bob suggests it after substantial changes.
+
+## Parallel workflows
+
+Open **one conversation per task** in the project. Each `/feature`, `/oneshot` or `/quickfire` creates a Git branch and moves its conversation to a separate checkout under `.schrottplatz-worktrees/` before the first model call. Ordinary replies, review and publication stay there. Resume the conversation to continue; running the command again starts a new worktree.
+
+The base is the locally cached `origin/HEAD` target, or the main checkout's committed `HEAD` if there is no remote default. Run `git fetch origin` first to pick up upstream changes. Staged and uncommitted edits stay in the original checkout. Install dependencies in each worktree as needed. Concurrent previews need distinct ports; in a sandbox, publish each additional port separately.
+
+Worktrees are retained, including after publication. Run `git worktree list` to find them. Once a task is merged and its preview stopped, run `git worktree remove <path>` from the main checkout. Git refuses to remove a dirty worktree by default.
 
 ## Model choices
 
 `/set-models` uses the same interactive procedure as setup. Use `show`, `reset`, a role or a scope as an argument. Assign each agent a model per profile using available `provider/model#variant` IDs. The variant is optional. Missing cells fall back to global choices in the same column, then native selection. `inherit` explicitly requests native selection.
 
-Each flag selects one column directly for all participating agents: `--eco`, `--balanced` (default), `--quality`, or `--max`. Bob reports the selected assignments at startup. Older column names `economy`, `standard`, `advanced`, `maximum` are read as `eco`, `balanced`, `quality`, `max` respectively. New keys take precedence within a file. Run `/set-models show` to review your choices: Bob and Justus no longer automatically use a higher tier.
+Each flag selects one column directly for all participating agents: `--eco`, `--balanced` (default), `--quality`, or `--max`. The starting agent reports the selected assignments. Older column names `economy`, `standard`, `advanced`, `maximum` are read as `eco`, `balanced`, `quality`, `max` respectively. New keys take precedence within a file. Run `/set-models show` to review your choices: Bob and Justus no longer automatically use a higher tier.
 
 The plugin reads `$XDG_CONFIG_HOME/opencode/schrottplatz.json` (default `~/.config/opencode/`) then `.opencode/schrottplatz.json` in the active directory. Launch from the project root. For example, to pick quality by default but let Peter inherit on quality tasks:
 
@@ -85,7 +93,7 @@ The plugin reads `$XDG_CONFIG_HOME/opencode/schrottplatz.json` (default `~/.conf
 }
 ```
 
-Profile flags override the default for one workflow. No models are pinned until configured. The plugin checks selected IDs, switches Bob's model and sets new subagent calls' models. Follow-ups keep their existing sessions. Bob's finish tool restores a previously selected model if it hasn't been manually changed. If interrupted, the next workflow also attempts cleanup.
+Profile flags override the default for one workflow. No models are pinned until configured. The plugin checks selected IDs, switches the primary agent's model and sets new subagent calls' models. Follow-ups keep their existing sessions. The finish tool restores a previously selected model if it hasn't been manually changed. If interrupted, the next workflow also attempts cleanup.
 
 ## Usage accounting
 
